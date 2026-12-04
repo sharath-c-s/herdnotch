@@ -1,6 +1,6 @@
 # State
 
-Last update: 2026-11-24 (0.1.12). Update this file when a release ships or a thread opens or closes.
+Last update: 2026-12-04 (0.1.13). Update this file when a release ships or a thread opens or closes.
 
 ## Shipped
 
@@ -18,12 +18,13 @@ Last update: 2026-11-24 (0.1.12). Update this file when a release ships or a thr
 | 0.1.10 | 2026-11-08 | Claude session title instead of herdr digit tab labels; per-pane status recency. |
 | 0.1.11 | 2026-11-16 | Preview card on row click; approve Claude prompts from the notch through a `PermissionRequest` hook (allow, always, deny, question answers); herdr pane menus through `pane.send_keys` behind a fingerprint and revision guard; Command-click jumps; bundled `install-claude-hook.sh`. |
 | 0.1.12 | 2026-11-24 | Left Command double tap opens a compose field for a new reminder (typed times like "5pm", date-only reminders get no alarm, Enter saves and closes), triple tap opens a full-panel reminders list, both through a Karabiner relay to F18 and F17; `textEntry` lock keeps a keyboard-summoned reminders view open; roomier page tabs under a stacked clock; empty shelf shrinks to a strip; neutral battery ring when healthy. |
+| 0.1.13 | 2026-12-04 | Keyboard snooze in the triple-Command reminders list: Up/Down move a ring, Return opens 15m/30m/1h/2h/3h inline in the row, Left/Right pick, Return snoozes from now (recurring reminders get an extra alarm only). Esc is a back button everywhere (picker, search, reminders, quick-add, agent card, Health, then close), handled in `NotchPanel.sendEvent`; held Esc moves one step. |
 
-Test baselines at 0.1.12: `HerdNotch` 389 (sum of the per-target lines), `HerdKit` 233, `swift build` 0 warnings.
+Test baselines at 0.1.13: `HerdNotch` 415 (sum of the per-target lines), `HerdKit` 233, `swift build` 0 warnings.
 
 ## In flight
 
-Nothing. `main` = `origin/main` at the 0.1.12 commit.
+Nothing. `main` = `origin/main` at the 0.1.13 commit.
 
 ## Open threads
 
@@ -39,6 +40,7 @@ Nothing. `main` = `origin/main` at the 0.1.12 commit.
 10. Not confirmed on device: on-device E2E for shelf drag (Esc mid-drag closes the notch), panel-size sliders with the notch open (mask may snap).
 11. Launch at login is not built (no `SMAppService` toggle). Offered in the menu-bar era, never answered.
 12. Spotify OAuth (old phase 4) waits on a Spotify developer Client ID. Low priority since system now playing works.
+13. On-device E2E for 0.1.13 was partial: the user found and the team fixed the last-Esc bug, but the full checklist (snooze re-sort scroll, recurring and location alarms, two displays, every Esc level, held Esc) shipped unchecked.
 
 ## Known bugs
 
@@ -49,6 +51,7 @@ Nothing. `main` = `origin/main` at the 0.1.12 commit.
 5. The `xcrun swift` now-playing fallback needs Xcode or Command Line Tools at runtime.
 6. `HerdKitTests.stalledRemoteSessionsDoNotSumIntoTheBuildTime` is timing-bound (`elapsed < 0.72 s`) and fails under machine load (seen at 0.726 s). Rerun before you blame a change.
 7. The Claude hook goes only into the config dir the installer targets. Sessions under another `CLAUDE_CONFIG_DIR` get no notch approvals and keep the terminal prompt.
+8. A notch opened by hover only is not the key window, so arrows and Esc do nothing until the user clicks inside it or opens it with a hotkey. Making hover take key focus would steal focus from the user's app.
 
 ## Next ideas
 

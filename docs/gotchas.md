@@ -15,7 +15,7 @@ Each item was verified on a device or with a probe. Read the section for the sub
 
 1. MediaRemote now-playing READ is gated to Apple-signed callers. An ad-hoc-signed app gets an empty dict (keys=0). `MRMediaRemoteSendCommand` is not gated. Never compile `HelperScripts/mediaremote-helper.swift` into the app: compiling and ad-hoc signing it brings the gate back.
 2. `NSEvent.addLocalMonitorForEvents` fires only while `NSApp.isActive`. A `.nonactivatingPanel` can be key without the app being active. Override `NSWindow.sendEvent(_:)` on the panel instead.
-3. SwiftUI `.onKeyPress` and `.onMoveCommand` never see arrow keys while a `TextField` field editor is first responder. Use the `sendEvent` override.
+3. SwiftUI `.onKeyPress` and `.onMoveCommand` never see arrow keys while a `TextField` field editor is first responder. Use the `sendEvent` override. Esc (`.onExitCommand`) has the same problem when no field is focused, so `NotchPanel.sendEvent` also turns Esc into a step back.
 4. A keyboard-selected row needs a distinct highlight (status-coloured ring), not the mouse `hoverFill`.
 5. Carbon hotkeys: every `HerdGlobalHotKey` instance needs its own `EventHotKeyID.id`, and a handler must return `eventNotHandledErr` for ids that are not its own. With a shared id, the last-installed handler swallowed the search hotkey.
 6. Apple events need `com.apple.security.automation.apple-events` under the hardened runtime. Without it `NSAppleScript` returns `-1743` with no consent prompt and no log. A `with timeout` shorter than the consent dialog kills the dialog, and TCC records a permanent denial. `build-notch.sh` checks the entitlement; keep that check.

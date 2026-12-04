@@ -66,6 +66,10 @@ Press the left **Command** key twice, quickly, to write a new reminder. The notc
 
 Press left Command three times, quickly, to open the reminders list on the notch. Pressing the same gesture again closes it.
 
+In the list, Up and Down move the highlight. Return on a reminder shows `15m 30m 1h 2h 3h` in its row; Left and Right pick one and Return snoozes the reminder to that long from now. A repeating reminder keeps its schedule and gets one extra alarm instead.
+
+Escape works as a back button everywhere on the notch: each press goes back one step (snooze options, search, reminders, an open agent card, Health) and the last press closes the notch. A notch opened only by hovering does not take key presses; click inside it first.
+
 These gestures use a second Karabiner-Elements rule that relays them to `F18` and `F17`. Re-run `./karabiner/install-fn-rule.sh` to install it. The script warns if an earlier rule already maps the left Command key.
 
 ## Building from source
