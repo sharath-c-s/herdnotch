@@ -32,6 +32,9 @@ final class NotchDisplayViewModel: ObservableObject {
     /// The page the expanded content renders; a plain content swap inside the same expanded frame.
     @Published var page: NotchPage = .herd
 
+    /// Bumped by `NotchPanel` for an Esc no field handled; `NotchContentView` steps back on it.
+    @Published var escapeToken = 0
+
     /// The open/close lifecycle state, mirrored from `NotchPanelState.presentation`.
     @Published var presentation: NotchPresentation = .collapsed
 
@@ -1273,6 +1276,13 @@ final class NotchWindowController: NSObject {
     /// executor.
     private func makePanel(for display: NotchDisplayID, layout: NotchLayout) -> DisplayPanel {
         let viewModel = NotchDisplayViewModel()
+        let reminderKeyNav = ReminderKeyNavModel()
+        reminderKeyNav.onSnooze = { [weak self] id, option in
+            guard let service = self?.remindersService,
+                let item = service.items.first(where: { $0.id == id })
+            else { return }
+            service.snooze(item, until: option.due(from: Date()))
+        }
         viewModel.layoutKind = layout.kind
         viewModel.notchRect = notchRect(for: layout)
         viewModel.expandedSize = layout.expandedFrame.size
@@ -1299,6 +1309,7 @@ final class NotchWindowController: NSObject {
                 liveActivity: liveActivity,
                 shelfService: shelfService,
                 searchKeyNav: searchKeyNav,
+                reminderKeyNav: reminderKeyNav,
                 onEscape: { [weak self] in self?.send(.escape(display)) },
                 onOpenSettings: { [weak self] in self?.onOpenSettings?() },
                 onDragBegan: { [weak self] in self?.send(.dragBegan(display)) },
@@ -1313,6 +1324,8 @@ final class NotchWindowController: NSObject {
 
         let panel = NotchPanel(expandedFrame: layout.expandedFrame, content: hostingView)
         panel.searchKeyNav = searchKeyNav
+        panel.reminderKeyNav = reminderKeyNav
+        panel.onEscapeKey = { [weak viewModel] in viewModel?.escapeToken += 1 }
         panel.onScrollMomentumBegan = { [weak self] in self?.send(.scrollMomentumBegan(display)) }
         panel.onScrollMomentumEnded = { [weak self, weak panel] in
             guard let panel else { return }

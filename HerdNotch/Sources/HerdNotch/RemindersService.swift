@@ -52,6 +52,9 @@ final class RemindersService: ObservableObject {
         /// date, so a freshly added reminder (which has none until the user sets one) still sorts to the top
         /// of that tier rather than the bottom.
         let creationDate: Date?
+        /// `EKReminder.hasRecurrenceRules`: snoozing one adds an alarm only, since moving the due date would
+        /// move the whole series.
+        let isRecurring: Bool
     }
 
     /// Current authorization, read by ``RemindersService`` UI to choose between an access-request message,
@@ -217,7 +220,8 @@ final class RemindersService: ObservableObject {
                     id: $0.calendarItemIdentifier,
                     title: $0.title ?? "",
                     dueDate: $0.dueDateComponents?.date,
-                    creationDate: $0.creationDate
+                    creationDate: $0.creationDate,
+                    isRecurring: $0.hasRecurrenceRules
                 )
             }
             completion(sorted(mapped, now: Date()))
@@ -361,6 +365,79 @@ final class RemindersService: ObservableObject {
                 return
             }
             match.isCompleted = true
+            do {
+                try store.save(match, commit: true)
+                completion(nil)
+            } catch {
+                completion(error)
+            }
+        }
+    }
+
+    /// Pushes `reminder` to `due`: optimistic re-sort for a one-off, then a fetch-and-save through EventKit.
+    ///
+    /// A recurring reminder keeps its due date and only gains an alarm at `due`.
+    func snooze(_ reminder: ReminderItem, until due: Date) {
+        guard authorizationState == .authorized else { return }
+        if !reminder.isRecurring, let index = items.firstIndex(where: { $0.id == reminder.id }) {
+            let moved = ReminderItem(
+                id: reminder.id, title: reminder.title, dueDate: due, creationDate: reminder.creationDate,
+                isRecurring: false)
+            var updated = items
+            updated[index] = moved
+            items = Self.sorted(updated, now: Date())
+        }
+        let predicate = store.predicateForReminders(in: nil)
+        Self.snoozeReminder(store: store, identifier: reminder.id, due: due, predicate: predicate) {
+            [weak self] error in
+            Task { @MainActor in
+                guard let self else { return }
+                if let error {
+                    FileHandle.standardError.write(
+                        Data("herdnotch: failed to snooze reminder: \(error)\n".utf8)
+                    )
+                }
+                self.refresh()
+            }
+        }
+    }
+
+    /// Fetches the reminder by identifier and saves the snooze, like ``completeReminder(store:identifier:predicate:completion:)``.
+    ///
+    /// `nonisolated static` with a `@Sendable` completion for the same reason: EventKit calls back off-main
+    /// and a closure written in a `@MainActor` method would inherit isolation and SIGTRAP.
+    ///
+    /// Non-recurring: sets the due date (date-only reminders become timed), clears a start date later than
+    /// `due`, and swaps the time alarms for one at `due`. Location alarms are always kept.
+    private nonisolated static func snoozeReminder(
+        store: EKEventStore, identifier: String, due: Date, predicate: NSPredicate,
+        completion: @escaping @Sendable (Error?) -> Void
+    ) {
+        store.fetchReminders(matching: predicate) { reminders in
+            guard let match = reminders?.first(where: { $0.calendarItemIdentifier == identifier }) else {
+                completion(
+                    NSError(
+                        domain: "herdnotch.reminders", code: 1,
+                        userInfo: [NSLocalizedDescriptionKey: "reminder \(identifier) not found"]
+                    )
+                )
+                return
+            }
+            if match.hasRecurrenceRules {
+                // Drop earlier snoozes (absolute, non-location) so repeats do not pile up alarms.
+                for alarm in match.alarms ?? [] where alarm.absoluteDate != nil && alarm.structuredLocation == nil {
+                    match.removeAlarm(alarm)
+                }
+            } else {
+                let calendar = Calendar.current
+                let fields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute]
+                match.dueDateComponents = calendar.dateComponents(fields, from: due)
+                if let start = match.startDateComponents.flatMap({ calendar.date(from: $0) }), start > due { match.startDateComponents = nil }
+                for alarm in match.alarms ?? [] where alarm.structuredLocation == nil {
+                    match.removeAlarm(alarm)
+                }
+            }
+            match.addAlarm(EKAlarm(absoluteDate: due))
             do {
                 try store.save(match, commit: true)
                 completion(nil)

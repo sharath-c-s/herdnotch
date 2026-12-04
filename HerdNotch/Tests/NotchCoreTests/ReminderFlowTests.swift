@@ -14,6 +14,12 @@ import Testing
         #expect(ReminderEscape.action(text: "", returnsToPage: false) == .collapse)
     }
 
+    @Test func escapeOnEmptyFieldInListModeBlursInstead() {
+        #expect(ReminderEscape.action(text: "", returnsToPage: true, inListMode: true) == .blurField)
+        #expect(ReminderEscape.action(text: "", returnsToPage: false, inListMode: true) == .blurField)
+        #expect(ReminderEscape.action(text: "x", returnsToPage: false, inListMode: true) == .clearText)
+    }
+
     @Test func openFromClosedStatesOpens() {
         for state in [NotchPresentation.collapsed, .collapsing] {
             #expect(ReminderOpen.action(presentation: state, current: nil, requested: .compose) == .open)

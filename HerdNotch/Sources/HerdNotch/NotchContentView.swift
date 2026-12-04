@@ -106,6 +106,9 @@ struct NotchContentView: View {
     /// ``herdModel`` and the other shared services.
     @ObservedObject var searchKeyNav: SearchKeyNav
 
+    /// This display's own reminders-list keyboard model (see ``ReminderKeyNavModel``).
+    let reminderKeyNav: ReminderKeyNavModel
+
     /// Invoked when the user presses Escape while this content has focus, or by ``settingsButton`` after
     /// opening settings. `NotchWindowController` wires this to `NotchEvent.escape(_:)` for the owning
     /// display, reusing `HerdLedgerView`'s `.onExitCommand(perform:)` idiom rather than inventing a new
@@ -238,15 +241,34 @@ struct NotchContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onExitCommand {
-            if viewModel.reminderMode != nil,
-                ReminderEscape.action(text: "", returnsToPage: viewModel.reminderReturnsToPage) == .backToPage
-            {
+        .onExitCommand(perform: handleBack)
+    }
+
+    /// One Esc, one step back; the final step closes the notch. Ignored unless fully expanded so a fast
+    /// double Esc cannot change page or card under the closing animation.
+    private func handleBack() {
+        guard case .expanded = viewModel.presentation else { return }
+        switch NotchBack.next(
+            searchMode: isSearchMode, reminderOpen: viewModel.reminderMode != nil,
+            // The quick-add field only renders on the System page; elsewhere a stale flag must not eat an Esc.
+            quickAddOpen: isAddingReminder && viewModel.page == .system, paneExpanded: herdModel.expandedPaneID != nil,
+            onHealthPage: viewModel.page == .health)
+        {
+        case .exitSearch:
+            isSearchMode = false
+            searchQuery = ""
+            searchKeyNav.isActive = false
+        case .reminders:
+            if ReminderEscape.action(text: "", returnsToPage: viewModel.reminderReturnsToPage) == .backToPage {
                 viewModel.reminderMode = nil
                 viewModel.reminderReturnsToPage = false
             } else {
                 onEscape()
             }
+        case .cancelQuickAdd: cancelNewReminder()
+        case .closePane: herdModel.expandedPaneID = nil
+        case .toSystemPage: viewModel.page = .system
+        case .collapse: onEscape()
         }
     }
 
@@ -328,6 +350,7 @@ struct NotchContentView: View {
         }
         .frame(width: viewModel.expandedSize.width, height: viewModel.expandedSize.height, alignment: .topLeading)
         .clipped()
+        .onChange(of: viewModel.escapeToken) { _, _ in handleBack() }
         // The only SwiftUI drop target. The collapsed pill's `NotchHoverView` is a separate NSView layered
         // above this one, so AppKit routes any given drop to exactly one of them.
         .onDrop(of: [.fileURL], isTargeted: shelfDropTargetBinding, perform: handleShelfDrop)
@@ -370,6 +393,8 @@ struct NotchContentView: View {
             searchQuery = ""
             searchKeyNav.selection = 0
             searchKeyNav.isActive = false
+            isAddingReminder = false
+            newReminderTitle = ""
         }
         .onChange(of: viewModel.searchActivationToken) { _, _ in enterSearchMode() }
     }
@@ -1297,7 +1322,7 @@ struct NotchContentView: View {
                 palette: palette, mode: viewModel.reminderMode ?? .list, items: remindersService.items,
                 authorizationState: remindersService.authorizationState, now: now,
                 returnsToPage: viewModel.reminderReturnsToPage, focusToken: viewModel.reminderFocusToken,
-                blurToken: viewModel.reminderBlurToken, onTextEntry: onTextEntry,
+                blurToken: viewModel.reminderBlurToken, reminderKeyNav: reminderKeyNav, onTextEntry: onTextEntry,
                 onAdd: { remindersService.addReminder(title: $0.title, due: $0.due, hasTime: $0.hasTime) },
                 onComplete: remindersService.complete,
                 onRequestAccess: remindersService.requestAccess,

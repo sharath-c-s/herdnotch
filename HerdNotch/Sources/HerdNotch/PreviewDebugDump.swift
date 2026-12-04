@@ -118,20 +118,26 @@ enum PreviewDebugDump {
                 RemindersService.ReminderItem(
                     id: "sample-\(index)", title: "Sample reminder number \(index + 1)",
                     dueDate: index % 3 == 0 ? nil : now.addingTimeInterval(Double(index - 1) * 5400),
-                    creationDate: now)
+                    creationDate: now, isRecurring: false)
             }
         }
-        let cases: [(String, ReminderMode, Int, String)] = [
-            ("reminders-compose", .compose, 3, "call bank 5pm"),
-            ("reminders-list-0", .list, 0, ""),
-            ("reminders-list-3", .list, 3, ""),
-            ("reminders-list-12", .list, 12, ""),
+        let cases: [(String, ReminderMode, Int, String, Bool)] = [
+            ("reminders-compose", .compose, 3, "call bank 5pm", false),
+            ("reminders-list-0", .list, 0, "", false),
+            ("reminders-list-3", .list, 3, "", false),
+            ("reminders-list-12", .list, 12, "", false),
+            ("reminders-list-snooze", .list, 5, "", true),
         ]
-        for (name, mode, count, text) in cases {
+        for (name, mode, count, text, snooze) in cases {
+            let nav = ReminderKeyNavModel()
+            if snooze {
+                // Second row selected with the picker on 1h, so the ring is not just the default first row.
+                nav.state = ReminderKeyNavState(selectedID: "sample-1", picking: true, option: .h1)
+            }
             let view = NSHostingView(
                 rootView: RemindersPanelView(
                     palette: .dark, mode: mode, items: items(count), authorizationState: .authorized, now: now,
-                    returnsToPage: false, initialText: text, onAdd: { _ in }, onComplete: { _ in },
+                    returnsToPage: false, initialText: text, reminderKeyNav: nav, onAdd: { _ in }, onComplete: { _ in },
                     onRequestAccess: {}, onEscape: {}, onBack: {}
                 )
                 .frame(width: size.width, height: size.height)

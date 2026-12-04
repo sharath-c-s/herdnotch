@@ -52,6 +52,12 @@ final class NotchPanel: NSPanel {
     /// nothing about this window's own lifetime should keep that object alive.
     weak var searchKeyNav: SearchKeyNav?
 
+    /// This display's reminders-list key handler (one per display, unlike ``searchKeyNav``).
+    weak var reminderKeyNav: ReminderKeyNavModel?
+
+    /// Called for an Esc keyDown no text field is handling; the host steps "back" one level.
+    var onEscapeKey: (() -> Void)?
+
     /// Reported around a trackpad scroll gesture plus its momentum tail, so the reducer's
     /// `.scrollMomentum` lock keeps the panel open for the whole fling. `NotchWindowController` wires both
     /// to `NotchEvent.scrollMomentumBegan`/`scrollMomentumEnded`.
@@ -75,13 +81,26 @@ final class NotchPanel: NSPanel {
     /// motion always wins; and a local `NSEvent` monitor, which is app-active-scoped and silently never
     /// fires while this nonactivating panel is key but the app itself is not active). Only consumes the
     /// event — returning without calling `super` — when ``SearchKeyNav/isActive`` is `true` and the key
-    /// code is actually Up or Down; every other keyDown (typed characters, Return, Escape, and all of this
-    /// while search mode is not active — for example the reminders quick-add field) falls through to
-    /// `super.sendEvent(_:)` and reaches the first responder exactly as it would with no override at all.
+    /// code is actually Up or Down, or when ``ReminderKeyNavModel`` is active and takes the key (arrows,
+    /// Return, Escape with a picker open); every other keyDown falls through to `super.sendEvent(_:)` and
+    /// reaches the first responder exactly as it would with no override at all.
     ///
     /// - Parameter event: The event AppKit is dispatching to this key window.
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, let nav = searchKeyNav, nav.isActive, nav.handleKeyCode(event.keyCode) {
+            return
+        }
+        if event.type == .keyDown, let nav = reminderKeyNav, nav.isActive, nav.handle(event) {
+            return
+        }
+        // Held Esc is one step back, even inside a focused field.
+        if event.type == .keyDown, event.keyCode == 53, event.isARepeat { return }
+        // With no field editor focused nothing in the SwiftUI chain receives Esc, so handle it here.
+        if event.type == .keyDown, event.keyCode == 53,
+            event.modifierFlags.isDisjoint(with: [.command, .option, .control]),
+            (firstResponder as? NSTextView)?.isFieldEditor != true
+        {
+            if !event.isARepeat { onEscapeKey?() }
             return
         }
         if event.type == .scrollWheel { trackScroll(event) }

@@ -45,10 +45,15 @@ enum ReminderDueText {
 }
 
 /// The one reminder row: completion circle, title, due chip (overdue in `blocked`).
+///
+/// `isSelected` rings the row (keyboard highlight); a non-nil `snoozeOption` swaps the due chip for the
+/// five snooze options with that one picked. Both default off, so the System-page card is unchanged.
 struct ReminderRowView: View {
     let item: RemindersService.ReminderItem
     let palette: HerdPalette
     let now: Date
+    var isSelected = false
+    var snoozeOption: SnoozeOption?
     let onComplete: (RemindersService.ReminderItem) -> Void
 
     @State private var isCompleting = false
@@ -89,7 +94,9 @@ struct ReminderRowView: View {
 
                 Spacer(minLength: 4)
 
-                if let dueDate = item.dueDate {
+                if let snoozeOption {
+                    snoozePicker(snoozeOption)
+                } else if let dueDate = item.dueDate {
                     Text(ReminderDueText.chip(dueDate, now: now))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(dueDate < now ? palette.blocked : palette.textTertiary)
@@ -101,6 +108,28 @@ struct ReminderRowView: View {
             )
         }
         .frame(height: 26)
+        .overlay(
+            // Not `hoverFill` (gotcha 4): a stroke stays distinct from the mouse hover fill.
+            RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(isSelected ? palette.textSecondary : .clear, lineWidth: 1.5)
+        )
+    }
+
+    private func snoozePicker(_ selected: SnoozeOption) -> some View {
+        HStack(spacing: 2) {
+            ForEach(SnoozeOption.allCases, id: \.self) { option in
+                Text(option.label)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(option == selected ? palette.textPrimary : palette.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(option == selected ? Color.white.opacity(0.18) : .clear, in: Capsule())
+            }
+        }
+        .padding(.trailing, 4)
+        .layoutPriority(1)
     }
 
     /// Fills and strikes immediately, then waits 400ms before `onComplete` removes the row.
@@ -120,16 +149,33 @@ struct ReminderListView: View {
     let items: [RemindersService.ReminderItem]
     let palette: HerdPalette
     let now: Date
+    var selectedID: String?
+    var snoozeOption: SnoozeOption?
     let onComplete: (RemindersService.ReminderItem) -> Void
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(items) { item in
-                    // Stable identity keeps a row's completion state bound to its reminder through a reflow.
-                    ReminderRowView(item: item, palette: palette, now: now, onComplete: onComplete)
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(items) { item in
+                        let selected = item.id == selectedID
+                        // Stable identity keeps a row's completion state bound to its reminder through a reflow.
+                        ReminderRowView(
+                            item: item, palette: palette, now: now, isSelected: selected,
+                            snoozeOption: selected ? snoozeOption : nil, onComplete: onComplete
+                        )
                         .id(item.id)
+                    }
                 }
+            }
+            .onChange(of: selectedID) { _, id in
+                guard let id else { return }
+                proxy.scrollTo(id, anchor: .center)
+            }
+            // A snooze re-sorts the selected row without changing its id.
+            .onChange(of: items.firstIndex { $0.id == selectedID }) { _, _ in
+                guard let selectedID else { return }
+                proxy.scrollTo(selectedID, anchor: .center)
             }
         }
         .frame(maxHeight: .infinity)
@@ -229,6 +275,8 @@ struct RemindersPanelView: View {
     let onTextEntry: (Bool) -> Void
     /// Bumped by the host when it released the hold because focus was lost; drops field focus.
     let blurToken: Int
+    /// This display's keyboard model; this view is its only writer of `isActive`.
+    @ObservedObject var reminderKeyNav: ReminderKeyNavModel
 
     @State private var text: String
     @State private var draft: ReminderDraft?
@@ -238,7 +286,7 @@ struct RemindersPanelView: View {
     init(
         palette: HerdPalette, mode: ReminderMode, items: [RemindersService.ReminderItem],
         authorizationState: RemindersService.AuthorizationState, now: Date, returnsToPage: Bool,
-        initialText: String = "", focusToken: Int = 0, blurToken: Int = 0, onTextEntry: @escaping (Bool) -> Void = { _ in },
+        initialText: String = "", focusToken: Int = 0, blurToken: Int = 0, reminderKeyNav: ReminderKeyNavModel, onTextEntry: @escaping (Bool) -> Void = { _ in },
         onAdd: @escaping (ReminderDraft) -> Void,
         onComplete: @escaping (RemindersService.ReminderItem) -> Void,
         onRequestAccess: @escaping () -> Void,
@@ -259,6 +307,7 @@ struct RemindersPanelView: View {
         self.focusToken = focusToken
         self.onTextEntry = onTextEntry
         self.blurToken = blurToken
+        self.reminderKeyNav = reminderKeyNav
         _text = State(initialValue: initialText)
         let initial = initialText.isEmpty ? nil : ReminderDraft.parse(initialText, now: Date())
         _draft = State(initialValue: initial)
@@ -304,13 +353,23 @@ struct RemindersPanelView: View {
                 if items.isEmpty {
                     ReminderEmptyStateView(palette: palette)
                 } else {
-                    ReminderListView(items: items, palette: palette, now: now, onComplete: onComplete)
+                    ReminderListView(
+                        items: items, palette: palette, now: now,
+                        selectedID: reminderKeyNav.state.selectedID,
+                        snoozeOption: reminderKeyNav.state.picking ? reminderKeyNav.state.option : nil,
+                        onComplete: onComplete)
                 }
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onAppear { if mode == .compose { focusField() } }
+        .onAppear {
+            if mode == .compose { focusField() } else { fieldFocused = false }
+            syncNav(previousIDs: items.map(\.id))
+        }
+        .onChange(of: items.map(\.id)) { old, _ in syncNav(previousIDs: old) }
+        .onChange(of: authorizationState) { _, _ in syncNav(previousIDs: items.map(\.id)) }
+        .onChange(of: fieldFocused) { _, _ in syncNav(previousIDs: items.map(\.id)) }
         .onChange(of: text) { old, new in
             updateDraft()
             // Typing after a mouse return (hold was released on focus loss) re-acquires it.
@@ -322,12 +381,24 @@ struct RemindersPanelView: View {
             } else {
                 fieldFocused = false
             }
+            syncNav(previousIDs: items.map(\.id))
         }
         .onChange(of: blurToken) { _, _ in fieldFocused = false }
-        .onDisappear { onTextEntry(false) }
-        .onChange(of: focusToken) { _, _ in
-            if mode == .compose { focusField() }
+        .onDisappear {
+            onTextEntry(false)
+            reminderKeyNav.isActive = false
         }
+        .onChange(of: focusToken) { _, _ in
+            if mode == .compose { focusField() } else { fieldFocused = false }
+        }
+    }
+
+    /// Recomputes whether list keys are live and keeps the highlight on the same reminder after a reorder.
+    private func syncNav(previousIDs: [String]) {
+        let ids = items.map(\.id)
+        reminderKeyNav.ids = ids
+        reminderKeyNav.isActive = mode == .list && authorizationState == .authorized && !ids.isEmpty && !fieldFocused
+        if reminderKeyNav.isActive { reminderKeyNav.state.reconcile(ids: ids, previousIDs: previousIDs) }
     }
 
     private var header: some View {
@@ -355,8 +426,9 @@ struct RemindersPanelView: View {
             .focused($fieldFocused)
             .onSubmit(submit)
             .onExitCommand {
-                switch ReminderEscape.action(text: text, returnsToPage: returnsToPage) {
+                switch ReminderEscape.action(text: text, returnsToPage: returnsToPage, inListMode: mode == .list) {
                 case .clearText: text = ""
+                case .blurField: fieldFocused = false
                 case .backToPage: onBack()
                 case .collapse: onEscape()
                 }
