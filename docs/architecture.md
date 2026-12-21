@@ -6,13 +6,13 @@ HerdNotch is an unsandboxed macOS app that draws a panel in the MacBook notch. I
 
 | Package / target | Kind | Job | Must not |
 |---|---|---|---|
-| `HerdKit` | library, pure Foundation | herdr socket client (`agent.list`, `workspace.list`, `tab.list`, `*.focus`, `pane.read`, `pane.send_keys`), local Claude/Codex agent sources, Claude session registry join, transcript activity, approval core (hook protocol, approval socket server, `ApprovalBook`, `PanePrompt`, `PreviewRoute`) | import any UI framework |
+| `HerdKit` | library, pure Foundation | herdr socket client (`agent.list`, `workspace.list`, `tab.list`, `*.focus`, `pane.read`, `pane.send_keys`), herdr client process and Rex CLI parsers (`HerdrClientProcess`, `RexBlocks`), local Claude/Codex agent sources, Claude session registry join, transcript activity, approval core (hook protocol, approval socket server, `ApprovalBook`, `PanePrompt`, `PreviewRoute`) | import any UI framework |
 | `HerdNotch/Sources/HerdPanelUI` | library | Ledger rows, palette, panel styles | import anything but SwiftUI and HerdKit (keep AppKit in host files) |
 | `HerdNotch/Sources/HerdShortcut` | library | Shortcut model and display names | |
 | `HerdNotch/Sources/HerdHotKey` | library | Carbon global hotkeys | share one hotkey id between instances |
 | `HerdNotch/Sources/NotchCore` | library, pure logic | Interaction reducer, battery alerts, shelf, keep-awake core, long-task rule, health report, system load math, live-activity state | touch AppKit; it carries most of the tests |
 | `HerdNotch/Sources/NotchGeometry` | library, pure logic | Bento and Health layout math, notch metrics | |
-| `HerdNotch/Sources/HerdHost` | library | Settings views, search, focus service, terminal window locator (iTerm2, Terminal, tmux, IDE) | |
+| `HerdNotch/Sources/HerdHost` | library | Settings views, search, focus service (terminal found from the herdr client process; Rex tab through the `rex` CLI), terminal window locator (iTerm2, Terminal, tmux, IDE) | |
 | `HerdNotch/Sources/UsageKit` | library | Claude, Codex, OpenCode and Antigravity usage readers | write or refresh a credential |
 | `HerdNotch/Sources/UsageProbe` | executable | Manual usage probe | run in a loop (throttled endpoint) |
 | `HerdNotch/Sources/HerdNotch` | executable | Window controller, animator, panel, services, pages | hold decision logic: an executable target cannot be unit-tested |

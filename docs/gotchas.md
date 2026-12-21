@@ -61,3 +61,4 @@ Each item was verified on a device or with a probe. Read the section for the sub
 9. Agents cannot synthesize `F19` with `osascript` (TCC Input Monitoring denies it). Hotkey checks need the user.
 10. Deleting an ignored syscall return check is not a fix. The `SIGPIPE` and `setsockopt` bugs showed up because return values started to be checked. Keep the checks and fix the cause.
 11. `Substring.count` and `String.count` are O(n). A `while rest.count > width` wrap loop is quadratic, and a 1 MiB hook request froze the main thread in review. Walk indices with `index(_:offsetBy:limitedBy:)` and cap untrusted input before any per-render work.
+12. To read the app's own stderr (`herd: ...` lines), quit it and run the bundle's binary from a terminal: `HerdNotch.app/Contents/MacOS/HerdNotch > log 2>&1`. Apple events still need a launch through `open`.

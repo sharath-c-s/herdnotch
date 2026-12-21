@@ -101,3 +101,6 @@ Nothing. `main` = `origin/main` at the 0.1.14 commit.
 | `volumeAvailableCapacityForImportantUsageKey` | Woke every cache-delete service. |
 | Release with a stale local tap | brew said the latest version was installed. |
 | Tab label as the recency key | herdr numbers tabs per workspace; agents collided. |
+| Trusting unit tests for app detection | `NSRunningApplication` cannot see processes LaunchServices does not track (Rex Server.app), so the parent walk found nothing on device while every test passed. Run the app binary from a terminal to read its stderr and click for real. |
+| `rex focus <block>` to switch the Rex tab | Changes the server's active window only; the Rex app keeps showing the old tab. |
+| `NSRunningApplication.activate()` to hand typing back to a terminal | A no-op when the terminal is already the active app; the key nonactivating panel keeps the keyboard. |
