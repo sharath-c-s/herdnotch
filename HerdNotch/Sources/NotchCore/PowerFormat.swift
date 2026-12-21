@@ -25,8 +25,4 @@ public enum PowerFormat {
         let rest = minutes % 60
         return hours > 0 ? "\(hours)h \(rest)m" : "\(rest)m"
     }
-
-    public static func cycleText(_ cycles: Int?) -> String {
-        cycles.map(String.init) ?? "--"
-    }
 }

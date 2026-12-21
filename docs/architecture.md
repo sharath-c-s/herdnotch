@@ -42,7 +42,7 @@ Rule: put every pure decision in `NotchCore`, `NotchGeometry` or `HerdKit` so th
 
 - Now playing: primary read path is the vendored ungive/mediaremote-adapter run by Apple-signed `/usr/bin/perl` (`NowPlayingAdapterProcess`). Fallback is `HelperScripts/mediaremote-helper.swift` run by `/usr/bin/xcrun swift`. Transport commands call MediaRemote in-process.
 - Keep-awake: manual hold, timer, and condition holds (busy agents, apps, charger, external display). Lid-closed mode uses a sudoers rule plus `pmset`.
-- System load and Health: sample only while the System page (summary) or Health page (full) is open. Root and other-user processes are read through setuid `/bin/ps`.
+- System load and Health: sample only while the Health page is open. Root and other-user processes are read through setuid `/bin/ps`.
 - Usage: read-only credentials (Keychain through `/usr/bin/security`, CLI auth files).
 - Release: `scripts/release.sh <version>` builds, uploads a GitHub release on `sharath-c-s/herdnotch`, and bumps the cask in `sharath-c-s/homebrew-tap`.
 

@@ -328,9 +328,8 @@ struct NotchContentView: View {
                 remindersPanel
             } else if viewModel.page == .system {
                 SystemPageView(
-                    layout: systemLayout, palette: palette, now: now, power: powerInfoService,
-                    battery: batteryService, keepAwake: keepAwakeService, caffeinate: caffeinateService,
-                    lid: lidSleepController, load: systemLoadService, onShowHealth: { viewModel.page = .health }
+                    layout: systemLayout, palette: palette, now: now, keepAwake: keepAwakeService,
+                    caffeinate: caffeinateService, lid: lidSleepController
                 )
                 .opacity(heroReveal)
                 nowPlayingCard

@@ -12,7 +12,7 @@ import Testing
 
         #expect(closed.shelf.height == 32)
         #expect(closed.reminders.maxY - open.reminders.maxY == 44)
-        #expect(closed.keepAwake.maxY - open.keepAwake.maxY == 44)
+        #expect(closed.keepAwake == open.keepAwake)
     }
     static let panels = [
         CGSize(width: 720, height: 320), CGSize(width: 760, height: 432), CGSize(width: 1000, height: 560),
@@ -21,7 +21,7 @@ import Testing
     @Test(arguments: panels)
     func cardsDoNotOverlapAndStayInsidePanel(panel: CGSize) {
         let layout = SystemLayout(panel: panel)
-        let frames = [layout.nowPlaying, layout.reminders, layout.power, layout.keepAwake, layout.shelf]
+        let frames = [layout.nowPlaying, layout.reminders, layout.keepAwake, layout.shelf]
         let bounds = CGRect(origin: .zero, size: panel)
 
         for (index, frame) in frames.enumerated() {
@@ -45,39 +45,37 @@ import Testing
     }
 
     @Test(arguments: panels)
-    func leftColumnStacksNowPlayingAndRemindersRightColumnStacksPowerAndKeepAwake(panel: CGSize) {
+    func topRowPairsNowPlayingWithKeepAwakeAndRemindersSpanTheWidth(panel: CGSize) {
         let system = SystemLayout(panel: panel)
         let rightX = panel.width - BentoLayout.margin - BentoLayout.rightColumnWidth
 
         #expect(system.nowPlaying.minX == BentoLayout.margin)
-        #expect(system.reminders.minX == BentoLayout.margin)
         #expect(system.nowPlaying.width == rightX - BentoLayout.gutter - BentoLayout.margin)
-        #expect(system.reminders.width == system.nowPlaying.width)
         #expect(system.nowPlaying.minY == BentoLayout.cardsTop)
+        #expect(system.keepAwake.minX == rightX)
+        #expect(system.keepAwake.width == BentoLayout.rightColumnWidth)
+        #expect(system.keepAwake.minY == BentoLayout.cardsTop)
+        #expect(system.keepAwake.height == system.nowPlaying.height)
+        #expect(system.reminders.minX == BentoLayout.margin)
+        #expect(system.reminders.maxX == panel.width - BentoLayout.margin)
         #expect(system.reminders.minY - system.nowPlaying.maxY == BentoLayout.gutter)
         #expect(system.shelf.minY - system.reminders.maxY == BentoLayout.gutter)
-        #expect(system.power.minX == rightX)
-        #expect(system.power.width == BentoLayout.rightColumnWidth)
-        #expect(system.keepAwake.width == BentoLayout.rightColumnWidth)
-        #expect(system.power.minY == BentoLayout.cardsTop)
-        #expect(system.keepAwake.minY - system.power.maxY == BentoLayout.gutter)
-        #expect(system.shelf.minY - system.keepAwake.maxY == BentoLayout.gutter)
     }
 
     @Test func nowPlayingKeepsItsHeightWhenThereIsRoom() {
         let layout = SystemLayout(panel: CGSize(width: 760, height: 432))
 
         #expect(layout.nowPlaying == CGRect(x: 16, y: 54, width: 464, height: 128))
-        #expect(layout.reminders == CGRect(x: 16, y: 194, width: 464, height: 134))
+        #expect(layout.keepAwake == CGRect(x: 492, y: 54, width: 252, height: 128))
+        #expect(layout.reminders == CGRect(x: 16, y: 194, width: 728, height: 134))
     }
 
-    @Test func minimumSizeSplitsBothColumnsEvenly() {
+    @Test func minimumSizeSplitsTheHeightEvenly() {
         let layout = SystemLayout(panel: CGSize(width: 720, height: 320))
 
         #expect(layout.nowPlaying == CGRect(x: 16, y: 54, width: 424, height: 75))
-        #expect(layout.reminders == CGRect(x: 16, y: 141, width: 424, height: 75))
-        #expect(layout.power == CGRect(x: 452, y: 54, width: 252, height: 75))
-        #expect(layout.keepAwake == CGRect(x: 452, y: 141, width: 252, height: 75))
+        #expect(layout.keepAwake == CGRect(x: 452, y: 54, width: 252, height: 75))
+        #expect(layout.reminders == CGRect(x: 16, y: 141, width: 688, height: 75))
     }
 
     @Test(arguments: panels)

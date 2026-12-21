@@ -8,13 +8,11 @@ public struct SystemLayout: Equatable, Sendable {
     public let bandLeftWidget: CGRect
     public let bandRightWidget: CGRect
     public let shelf: CGRect
-    /// Left column, top.
+    /// Top row, left.
     public let nowPlaying: CGRect
-    /// Left column, below now playing.
+    /// Full width, below the top row.
     public let reminders: CGRect
-    /// Right column, top.
-    public let power: CGRect
-    /// Right column, bottom.
+    /// Top row, right, as tall as now playing.
     public let keepAwake: CGRect
 
     public init(panel: CGSize, shelfExpanded: Bool = true) {
@@ -29,20 +27,15 @@ public struct SystemLayout: Equatable, Sendable {
         let rightX = panel.width - BentoLayout.margin - BentoLayout.rightColumnWidth
         let leftWidth = max(0, rightX - BentoLayout.gutter - BentoLayout.margin)
 
-        // Fixed-height now playing, reminders take the rest, but never taller than half the column.
-        let nowPlayingH = max(0, min(BentoLayout.nowPlayingHeight, (cardsHeight - BentoLayout.gutter) / 2))
-        nowPlaying = CGRect(x: BentoLayout.margin, y: BentoLayout.cardsTop, width: leftWidth, height: nowPlayingH)
-        let remindersY = BentoLayout.cardsTop + nowPlayingH + BentoLayout.gutter
+        // Fixed-height top row (now playing, keep awake), reminders take the rest, but the row never
+        // takes more than half the height.
+        let topRowH = max(0, min(BentoLayout.nowPlayingHeight, (cardsHeight - BentoLayout.gutter) / 2))
+        nowPlaying = CGRect(x: BentoLayout.margin, y: BentoLayout.cardsTop, width: leftWidth, height: topRowH)
+        keepAwake = CGRect(x: rightX, y: BentoLayout.cardsTop, width: BentoLayout.rightColumnWidth, height: topRowH)
+        let remindersY = BentoLayout.cardsTop + topRowH + BentoLayout.gutter
         reminders = CGRect(
-            x: BentoLayout.margin, y: remindersY, width: leftWidth, height: max(0, cardsBottom - remindersY))
-
-        // Two equal cards split the column; the gutter sits between them.
-        let powerH = max(0, ((cardsHeight - BentoLayout.gutter) / 2).rounded(.down))
-        power = CGRect(x: rightX, y: BentoLayout.cardsTop, width: BentoLayout.rightColumnWidth, height: powerH)
-        let keepAwakeY = BentoLayout.cardsTop + powerH + BentoLayout.gutter
-        keepAwake = CGRect(
-            x: rightX, y: keepAwakeY, width: BentoLayout.rightColumnWidth,
-            height: max(0, cardsBottom - keepAwakeY))
+            x: BentoLayout.margin, y: remindersY, width: max(0, panel.width - 2 * BentoLayout.margin),
+            height: max(0, cardsBottom - remindersY))
     }
 }
 

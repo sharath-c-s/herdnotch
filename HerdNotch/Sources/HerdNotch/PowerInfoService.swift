@@ -3,7 +3,7 @@ import IOKit
 import IOKit.ps
 import NotchCore
 
-/// Detailed battery readings (health, cycles, watts, time remaining) for the notch's power view.
+/// Detailed battery readings (health, watts, time remaining) for the battery ring's tooltip.
 ///
 /// Event-driven: refreshes on IOKit's power-source notification and on demand, with no timer. Amperage is
 /// signed (negative while discharging) and the registry may hand it back as a wrapped unsigned value.
@@ -11,7 +11,6 @@ import NotchCore
 final class PowerInfoService: ObservableObject {
     struct Snapshot: Equatable {
         var healthPercent: Int?
-        var cycleCount: Int?
         var watts: Double?
         var isCharging = false
         var onCharger = false
@@ -44,7 +43,6 @@ final class PowerInfoService: ObservableObject {
         func int(_ key: String) -> Int? { (props?[key] as? NSNumber)?.intValue }
         next.healthPercent = PowerFormat.healthPercent(
             rawMaxCapacity: int("AppleRawMaxCapacity"), designCapacity: int("DesignCapacity"))
-        next.cycleCount = int("CycleCount")
         next.isCharging = props?["IsCharging"] as? Bool ?? false
         next.onCharger = props?["ExternalConnected"] as? Bool ?? false
         if let amp = props?["Amperage"] as? NSNumber, let volt = int("Voltage") {

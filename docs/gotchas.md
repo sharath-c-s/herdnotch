@@ -43,6 +43,10 @@ Each item was verified on a device or with a probe. Read the section for the sub
 10. A key sent with `pane.send_keys` lands on whatever prompt is on screen at that moment. Read the pane again right before the send, compare the prompt fingerprint, and refuse a second send at the same pane `revision` (a double click arrives before the agent redraws).
 11. Agents can drive a real Claude or Codex TUI for checks: `herdr tab create --cwd <dir> --no-focus`, `herdr pane run <pane> "<cmd>"`, `herdr pane wait-output <pane> --regex <re>`, `herdr pane read <pane> --source visible`, `herdr pane send-keys <pane> 1|esc|enter`. A new folder first shows the trust menu.
 12. Hook stdin and `pane.read` captures contain home paths, usernames and project names. Scrub them before a capture becomes a test fixture: this repo is public.
+13. herdr cannot say which macOS app shows a session. Find the session's client process (`herdr`, `herdr --session <name>`, `herdr session attach <name>`; never `herdr <subcommand>` or `--remote`) and walk its parents to an `.app`. A client inside tmux or another herdr pane reaches no app.
+14. Rex runs its shells under `Rex Server.app` (`com.superlogical.rex.server`, LSUIElement), which LaunchServices does not track: `NSRunningApplication` returns nil for its pid. Read the bundle id from the `.app`'s Info.plist and raise the regular app that owns it (`com.superlogical.rex`).
+15. Rex shows one tab per Rex window. `rex focus <block>` moves only the server's focus; the app switches tabs only for `rex do -C <app client> session.select session_id=.. window_id=..`, and only with Remote Control on in Rex Settings, General. Pass `--autostart=false` to every rex call so a jump never starts a Rex server.
+16. Activating a terminal that is already the active app leaves a key nonactivating panel key. After a jump the notch calls `resignKey()` so typing goes to the terminal.
 
 ## Toolchain and shell
 

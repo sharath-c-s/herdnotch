@@ -273,7 +273,7 @@ final class NotchWindowController: NSObject {
     /// The single entry for the ⌃⇧C hotkey and the status-item menu, so they share the manual-off snooze.
     func toggleKeepAwake() { keepAwakeService.toggleManual() }
 
-    /// Battery health, cycles, watts and time remaining for the System page; event-driven.
+    /// Battery health, watts and time remaining for the battery ring's tooltip; event-driven.
     let powerInfoService = PowerInfoService()
 
     /// CPU and memory (System page) or the full health scan (Health page), sampled only while that page is on screen.
@@ -846,15 +846,13 @@ final class NotchWindowController: NSObject {
         }
         herdModel.setActive(anyExpanded)
         liveActivity.isPanelOpen = anyExpanded
-        // Full beats summary when two displays are expanded on different pages.
         var loadMode = SystemLoadMode.off
         for (display, panel) in displayPanels {
             switch reducer.panels[display]?.presentation {
             case .expanding, .expanded:
                 switch panel.viewModel.page {
                 case .health: loadMode = .full
-                case .system: if loadMode == .off { loadMode = .summary }
-                case .herd: break
+                case .system, .herd: break
                 }
             default: break
             }
@@ -1318,6 +1316,10 @@ final class NotchWindowController: NSObject {
                 onSelectAgent: { [weak self] session, agent in
                     self?.onSelectAgent?(session, agent)
                     self?.send(.escape(display))
+                    // Hand the keyboard back so the user can type in the terminal at once. Activating a
+                    // terminal that is already the active app does not take key status from this
+                    // nonactivating panel, so without this the first click only moves focus.
+                    if let panel = self?.displayPanels[display]?.panel, panel.isKeyWindow { panel.resignKey() }
                 }
             )
         )

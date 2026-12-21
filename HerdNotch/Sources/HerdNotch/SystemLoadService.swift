@@ -3,25 +3,23 @@ import Foundation
 import HerdKit
 import NotchCore
 
-/// How much the load sampler measures: nothing, the cheap CPU + memory summary (System page), or the full
-/// Health scan (process table, thermal, disk, load average).
+/// Whether the load sampler runs: off, or the full Health scan (CPU, memory, process table, thermal, disk,
+/// load average).
 enum SystemLoadMode: Equatable {
-    case off, summary, full
+    case off, full
 }
 
-/// CPU and memory for the System page's summary line, plus the full ``HealthReport`` for the Health page.
+/// The ``HealthReport`` for the Health page.
 ///
-/// Runs only while some display is expanded on the System (summary) or Health (full) page;
+/// Runs only while some display is expanded on the Health page;
 /// `NotchWindowController` calls ``setMode(_:)`` on every presentation and page change, so a closed panel
 /// costs nothing. All sampling happens on a private serial queue; the main actor only receives small value
 /// results and republishes only what changed.
 @MainActor
 final class SystemLoadService: ObservableObject {
-    @Published private(set) var cpuPercent: Double?
-    @Published private(set) var memory: MemoryReading?
-    /// Full mode only: every reading, available from the first tick.
+    /// Every reading, available from the first tick.
     @Published private(set) var readings: HealthReadings?
-    /// Full mode only: `nil` until a second process scan gives CPU deltas (about 2 s after the page opens).
+    /// `nil` until a second process scan gives CPU deltas (about 2 s after the page opens).
     @Published private(set) var report: HealthReport?
 
     private var mode = SystemLoadMode.off
@@ -36,16 +34,12 @@ final class SystemLoadService: ObservableObject {
         timer?.cancel()
         timer = nil
         sampler = nil
-        if newMode == .off || newMode == .summary {
+        guard newMode != .off else {
             readings = nil
             report = nil
-        }
-        guard newMode != .off else {
-            cpuPercent = nil
-            memory = nil
             return
         }
-        let sampler = Sampler(full: newMode == .full, externalAgents: externalAgents)
+        let sampler = Sampler(externalAgents: externalAgents)
         self.sampler = sampler
         let timer = DispatchSource.makeTimerSource(queue: sampler.queue)
         // First fire early so the page fills quickly; the baseline ticks are read when the sampler is made.
@@ -68,8 +62,6 @@ final class SystemLoadService: ObservableObject {
     /// Drops a result that was already in flight when the sampler was stopped or replaced.
     private func apply(_ result: Sampler.Result, from source: Sampler) {
         guard sampler === source else { return }
-        if cpuPercent != result.cpuPercent { cpuPercent = result.cpuPercent }
-        if memory != result.memory { memory = result.memory }
         if readings != result.readings { readings = result.readings }
         if report != result.report { report = result.report }
     }
@@ -90,15 +82,12 @@ final class LockedBox<Value>: @unchecked Sendable {
 /// Confined to its own serial ``queue``; every stored property is touched only from there.
 private final class Sampler: @unchecked Sendable {
     struct Result: Sendable {
-        var cpuPercent: Double
-        var memory: MemoryReading
-        var readings: HealthReadings?
+        var readings: HealthReadings
         var report: HealthReport?
     }
 
     let queue = DispatchQueue(label: "HerdNotch.SystemLoad", qos: .utility)
 
-    private let full: Bool
     private let externalAgents: LockedBox<[Int32: AgentIdentity]>
     private var previousTicks: CPUTicks?
     private var swapHistory = SwapHistory()
@@ -130,17 +119,14 @@ private final class Sampler: @unchecked Sendable {
     private static let psEveryNs: UInt64 = 4 * 1_000_000_000
     private static let diskEveryNs: UInt64 = 30 * 1_000_000_000
 
-    init(full: Bool, externalAgents: LockedBox<[Int32: AgentIdentity]>) {
-        self.full = full
+    init(externalAgents: LockedBox<[Int32: AgentIdentity]>) {
         self.externalAgents = externalAgents
         previousTicks = Self.readTicks()
-        if full {
-            thermalObserver = NotificationCenter.default.addObserver(
-                forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil
-            ) { [weak self] _ in
-                guard let self else { return }
-                queue.async { self.thermal = ProcessInfo.processInfo.thermalState }
-            }
+        thermalObserver = NotificationCenter.default.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            queue.async { self.thermal = ProcessInfo.processInfo.thermalState }
         }
     }
 
@@ -154,7 +140,6 @@ private final class Sampler: @unchecked Sendable {
         if let previousTicks, let ticks { cpu = CPUTicks.cpuPercent(from: previousTicks, to: ticks) }
         previousTicks = ticks ?? previousTicks
         let memory = Self.readMemory()
-        guard full else { return Result(cpuPercent: cpu, memory: memory) }
 
         let start = DispatchTime.now().uptimeNanoseconds
         let baseline = swapHistory.baseline(recording: memory.swapUsedBytes, now: start)
@@ -177,7 +162,7 @@ private final class Sampler: @unchecked Sendable {
             previousScan = now
         }
         // The first scan has no earlier one to difference against; readings show now, the report follows.
-        guard let previous = previousProcesses else { return Result(cpuPercent: cpu, memory: memory, readings: readings) }
+        guard let previous = previousProcesses else { return Result(readings: readings) }
         let interval = Double(now &- previousScan) / 1_000_000_000
         var usage = ResourceDiagnosis.processCPU(previous: previous, current: Array(current.values), interval: interval)
         let unreadable = PsTable.usages(psEntries, excluding: scanned, currentUid: getuid(), selfPid: getpid())
@@ -185,7 +170,7 @@ private final class Sampler: @unchecked Sendable {
         for process in unreadable { table[process.pid] = ProcessNode(parentPid: process.parentPid, name: process.name) }
         let report = HealthReport.build(
             readings: readings, processes: usage, table: table, agents: agents(), selfPid: getpid())
-        return Result(cpuPercent: cpu, memory: memory, readings: readings, report: report)
+        return Result(readings: readings, report: report)
     }
 
     // MARK: - Slow readings

@@ -106,11 +106,6 @@ import Testing
         #expect(PowerFormat.timeRemaining(minutes: -1) == "--")
         #expect(PowerFormat.timeRemaining(minutes: nil) == "--")
     }
-
-    @Test func cycles() {
-        #expect(PowerFormat.cycleText(312) == "312")
-        #expect(PowerFormat.cycleText(nil) == "--")
-    }
 }
 
 @Suite struct LidSleepScriptTests {
