@@ -47,6 +47,10 @@ Each item was verified on a device or with a probe. Read the section for the sub
 14. Rex runs its shells under `Rex Server.app` (`com.superlogical.rex.server`, LSUIElement), which LaunchServices does not track: `NSRunningApplication` returns nil for its pid. Read the bundle id from the `.app`'s Info.plist and raise the regular app that owns it (`com.superlogical.rex`).
 15. Rex shows one tab per Rex window. `rex focus <block>` moves only the server's focus; the app switches tabs only for `rex do -C <app client> session.select session_id=.. window_id=..`, and only with Remote Control on in Rex Settings, General. Pass `--autostart=false` to every rex call so a jump never starts a Rex server.
 16. Activating a terminal that is already the active app leaves a key nonactivating panel key. After a jump the notch calls `resignKey()` so typing goes to the terminal.
+17. Orca runs shells under `Orca Agents.app`, an untracked LSUIElement helper with Orca's own bundle id (`com.stablyai.orca`). Each shell gets `ORCA_TERMINAL_HANDLE=term_<uuid>`; `orca terminal switch --terminal <h> --json` shows it (`ok:false`, `terminal_handle_stale` once the tab is gone). `orca terminal list` has no pid or tty, so the environment is the only link. The CLI is a bash launcher in `Orca.app/Contents/Resources/bin/orca` and runs with a GUI app's minimal PATH.
+18. `KERN_PROCARGS2` returns another same-user process's environment after its argv, also for hardened binaries (claude). The kernel may omit the environment for restricted processes, so `nil` or `[:]` must fall back to the parent chain.
+19. Local agents have no `done`: Claude's registry flips busy to idle at every turn end, so a finish toasts only past the long-task threshold. herdr reported `done` (and `idle` for the focused pane), so moving an agent from herdr to a plain terminal silently drops short-finish toasts and their edge glow.
+20. Orca installs its own Claude hooks for every event, including a `PermissionRequest` hook that can decide the request itself and waits up to 126 s. It runs beside HerdNotch's approval hook.
 
 ## Toolchain and shell
 

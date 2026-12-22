@@ -1,6 +1,6 @@
 # State
 
-Last update: 2026-12-21 (0.1.14). Update this file when a release ships or a thread opens or closes.
+Last update: 2026-12-22 (0.1.14 shipped, 0.1.15 in flight). Update this file when a release ships or a thread opens or closes.
 
 ## Shipped
 
@@ -21,11 +21,11 @@ Last update: 2026-12-21 (0.1.14). Update this file when a release ships or a thr
 | 0.1.13 | 2026-12-04 | Keyboard snooze in the triple-Command reminders list: Up/Down move a ring, Return opens 15m/30m/1h/2h/3h inline in the row, Left/Right pick, Return snoozes from now (recurring reminders get an extra alarm only). Esc is a back button everywhere (picker, search, reminders, quick-add, agent card, Health, then close), handled in `NotchPanel.sendEvent`; held Esc moves one step. |
 | 0.1.14 | 2026-12-21 | Jump (row Command-click, preview Jump, search) raises whatever terminal shows a herdr session: found from the session's herdr client process, helper apps mapped to their visible app. Rex support: the right tab through `rex do session.select` (needs Rex Remote Control on), cached per session. The notch gives up key focus after a jump so typing goes to the terminal. System page: power card removed, keep-awake beside now playing, reminders full width; the System page no longer samples CPU. |
 
-Test baselines at 0.1.14: `HerdNotch` 414 (sum of the per-target lines), `HerdKit` 245, `swift build` 0 warnings.
+Test baselines at 0.1.14: `HerdNotch` 414 (sum of the per-target lines), `HerdKit` 245, `swift build` 0 warnings. The uncommitted 0.1.15 tree: `HerdKit` 256.
 
 ## In flight
 
-Nothing. `main` = `origin/main` at the 0.1.14 commit.
+0.1.15, uncommitted on `main` (verified on device in Orca on 2026-12-22, waiting for the user to approve commit and release): jump shows the agent's exact tab from the environment its terminal gave it (Orca through `ORCA_TERMINAL_HANDLE` and `orca terminal switch`, Rex straight from `REX_BLOCK`); the tab id counts only when the parent chain confirms the app; jumps carry a generation token; local jumps share the 0.8 s deadline. New: `HerdKit/Sources/HerdKit/TerminalHint.swift`, `DarwinProcessInspector.environment(of:)`. Reviewed by a Codex design review and a cold opus review (all must-fix items applied). README and `docs/architecture.md` changes for it are uncommitted and ship with the code.
 
 ## Open threads
 
@@ -44,6 +44,9 @@ Nothing. `main` = `origin/main` at the 0.1.14 commit.
 13. On-device E2E for 0.1.13 was partial: the user found and the team fixed the last-Esc bug, but the full checklist (snooze re-sort scroll, recurring and location alarms, two displays, every Esc level, held Esc) shipped unchecked.
 14. Not seen on screen: the 0.1.14 System page layout (keep-awake beside now playing, full-width reminders). The preview dump has no System page.
 15. Rex jump without Remote Control brings Rex forward on whatever tab was last shown. Splits inside one Rex tab are focused only on the first (uncached) jump.
+16. Local agents (all of them since the user moved from herdr to Orca) toast a finish only after the long-task threshold (default 10 min), so short finishes and their edge glow are silent. Offered: set long task to 0 (1 min floor). Waiting on the user.
+17. Not verified: whether Claude's registry reports `waiting` while both the HerdNotch and Orca `PermissionRequest` hooks hold a prompt, which is what blocked toasts for local agents depend on. Check the registry while a prompt is open.
+18. Not verified: how Claude combines two `PermissionRequest` hooks (Orca's waits up to 126 s). If Claude waits for both, a notch approval could stall until Orca's hook times out.
 
 ## Known bugs
 
@@ -104,3 +107,4 @@ Nothing. `main` = `origin/main` at the 0.1.14 commit.
 | Trusting unit tests for app detection | `NSRunningApplication` cannot see processes LaunchServices does not track (Rex Server.app), so the parent walk found nothing on device while every test passed. Run the app binary from a terminal to read its stderr and click for real. |
 | `rex focus <block>` to switch the Rex tab | Changes the server's active window only; the Rex app keeps showing the old tab. |
 | `NSRunningApplication.activate()` to hand typing back to a terminal | A no-op when the terminal is already the active app; the key nonactivating panel keeps the keyboard. |
+| Trusting an env tab id when the app came from the env too | Under screen, zellij, tmux without a tty, or a re-parented process the env names the tab where the session first started, which may now show something else. A tab id counts only when the parent chain found the app. |
