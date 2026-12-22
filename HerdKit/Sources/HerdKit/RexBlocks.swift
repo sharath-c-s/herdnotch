@@ -45,12 +45,20 @@ public enum RexBlocks {
         }
     }
 
-    /// Whether `pid` is the block's foreground process or its direct child, from `rex block call process`.
+    /// Whether `pid` runs in the block, from `rex block call process`: it is the foreground process, the
+    /// block's direct child, or an ancestor of the foreground process (an agent running a tool).
     public static func shows(pid: Int32, processJSON: String) -> Bool {
         guard let root = object(processJSON) else { return false }
-        return [root["foreground"], root["child"]].contains { entry in
+        let ancestors = (root["ancestors"] as? [Any]) ?? []
+        let entries: [Any] = [root["foreground"], root["child"]].compactMap { $0 } + ancestors
+        return entries.contains { entry in
             ((entry as? [String: Any])?["pid"] as? NSNumber)?.int32Value == pid
         }
+    }
+
+    /// The listed block with id `block`, if `rex window ls --json` still has it.
+    public static func block(_ block: String, windowListJSON: String) -> Block? {
+        blocks(windowListJSON: windowListJSON).first { $0.block == block }
     }
 
     /// The Rex macOS app's client id, from `rex client ls --json`: the one whose `info.kind` is `app`.

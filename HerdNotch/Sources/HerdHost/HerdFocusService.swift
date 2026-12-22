@@ -143,10 +143,14 @@ public final class HerdFocusService {
             let configured = preferences.terminalBundleId
             let name = session.name
             let isDefault = session.isDefault
+            let generation = Self.generation.next()
             queue.async {
                 guard let bundleId = Self.terminal(configured: configured, session: name, isDefault: isDefault)?.bundleId
                 else { return }
-                Task { @MainActor in Self.activate(bundleId: bundleId) }
+                Task { @MainActor in
+                    guard Self.generation.isCurrent(generation) else { return }
+                    Self.activate(bundleId: bundleId)
+                }
             }
             return
         }
@@ -193,10 +197,11 @@ public final class HerdFocusService {
         let isDefault = session.isDefault
         let configured = preferences.terminalBundleId
         let reportOutcome = onFocusOutcome
+        let generation = Self.generation.next()
 
         queue.async {
-            // Find the terminal (and show the session's Rex tab) while herdr focuses the pane: each side waits
-            // on subprocesses or a socket, and neither needs the other's result.
+            // Find the terminal (and show the session's tab in it) while herdr focuses the pane: each side
+            // waits on subprocesses or a socket, and neither needs the other's result.
             let found = Self.FoundTerminal()
             let group = DispatchGroup()
             if !isRemote {
@@ -204,8 +209,10 @@ public final class HerdFocusService {
                     guard let terminal = Self.terminal(configured: configured, session: sessionName, isDefault: isDefault)
                     else { return }
                     found.set(terminal)
-                    if terminal.bundleId.hasPrefix(Self.rexBundlePrefix), let clientPid = terminal.clientPid {
-                        Self.showRexTab(showing: clientPid)
+                    if let clientPid = terminal.clientPid {
+                        Self.showTerminalTab(hostPid: clientPid, appBundleId: terminal.bundleId) {
+                            Self.generation.isCurrent(generation)
+                        }
                     }
                 }
             }
@@ -244,7 +251,11 @@ public final class HerdFocusService {
             }
 
             guard !raised else { return }
-            Task { @MainActor in Self.activate(bundleId: bundleId) }
+            Task { @MainActor in
+                // A newer click owns the screen now.
+                guard Self.generation.isCurrent(generation) else { return }
+                Self.activate(bundleId: bundleId)
+            }
         }
     }
 
@@ -256,11 +267,40 @@ public final class HerdFocusService {
             return
         }
         let fallback = preferences.terminalBundleId
+        let generation = Self.generation.next()
         queue.async { [weak self] in
             let host = AgentHostDetector().detect(agent)
-            let plan = AgentJumpPlan.plan(for: host, fallbackBundleId: fallback)
+            var plan = AgentJumpPlan.plan(for: host, fallbackBundleId: fallback)
+            // The environment's tab id counts only when the parent chain itself reached the terminal app with
+            // the agent sitting directly in it. Under tmux, screen, herdr or a re-parented process the chain
+            // stops early and the inherited values can name a tab that now shows something else.
+            var tabApp: String?
+            switch host {
+            case .app(let bundleId, _):
+                tabApp = bundleId
+            case .unknown:
+                if case .cannotLocate = plan, let pid = agent.pid,
+                   let env = DarwinProcessInspector().environment(of: pid),
+                   let hinted = TerminalHint.bundleId(environment: env),
+                   let owner = AgentHostDetector.regularOwner(of: hinted)?.bundleIdentifier {
+                    // Nothing else places the agent: raise the app that launched its shell, but no tab.
+                    plan = .activateBundle(owner)
+                }
+            default:
+                break
+            }
+            if let tabApp, let pid = agent.pid {
+                // Same deadline as a herdr jump: a hung terminal CLI must not hold this queue.
+                let group = DispatchGroup()
+                DispatchQueue.global(qos: .userInitiated).async(group: group) {
+                    Self.showTerminalTab(hostPid: pid, appBundleId: tabApp) { Self.generation.isCurrent(generation) }
+                }
+                _ = group.wait(timeout: .now() + Self.jumpDeadline)
+            }
+            guard Self.generation.isCurrent(generation) else { return }
             let (outcome, activation) = Self.execute(plan)
             Task { @MainActor in
+                guard Self.generation.isCurrent(generation) else { return }
                 switch activation {
                 case .pid(let pid): NSRunningApplication(processIdentifier: pid)?.activate()
                 case .bundle(let id): Self.activate(bundleId: id)
@@ -359,11 +399,63 @@ public final class HerdFocusService {
             if case .app(let bundleId, _) = resolver.resolve(pid: pid, tty: nil, cwd: "", detectMultiplexers: false) {
                 return Terminal(bundleId: bundleId, clientPid: pid)
             }
+            // No `.app` in the chain: the client's own environment names the app that launched its shell.
+            // Without the chain to confirm it, the app is raised but no tab is switched (no client pid).
+            if let env = DarwinProcessInspector().environment(of: pid),
+               let hinted = TerminalHint.bundleId(environment: env),
+               let owner = AgentHostDetector.regularOwner(of: hinted)?.bundleIdentifier {
+                return Terminal(bundleId: owner, clientPid: nil)
+            }
         }
         return nil
     }
 
-    private nonisolated static let rexBundlePrefix = "com.superlogical.rex"
+    /// Orders jumps: each click takes the next number, and work for an older click skips its tab switch and
+    /// activation, so a slow first jump cannot undo a newer one.
+    private final class JumpGeneration: @unchecked Sendable {
+        private let lock = NSLock()
+        private var current = 0
+        func next() -> Int { lock.withLock { current += 1; return current } }
+        func isCurrent(_ value: Int) -> Bool { lock.withLock { current == value } }
+    }
+
+    private nonisolated static let generation = JumpGeneration()
+
+    /// Shows the tab that `hostPid` (an agent sitting in its terminal, or the herdr client attached to one)
+    /// runs in, when its terminal can be told to. The environment's tab id counts only for `appBundleId`, the
+    /// app the parent chain found for that process. `isCurrent` is asked right before each call that changes
+    /// what the terminal shows, so a slow older click never lands after a newer one. Blocking: call off the
+    /// main actor, before activating the app.
+    private nonisolated static func showTerminalTab(
+        hostPid: Int32, appBundleId: String, isCurrent: @escaping @Sendable () -> Bool
+    ) {
+        let env = DarwinProcessInspector().environment(of: hostPid) ?? [:]
+        switch TerminalHint.tab(environment: env, appBundleId: appBundleId) {
+        case .orca(let handle):
+            guard isCurrent() else { return }
+            if !switchOrcaTerminal(handle) {
+                FileHandle.standardError.write(Data("herd: orca terminal switch failed\n".utf8))
+            }
+        case .rex(let block):
+            showRexTab(showing: hostPid, knownBlock: block, isCurrent: isCurrent)
+        case nil:
+            if appBundleId.hasPrefix(rexBundlePrefix) { showRexTab(showing: hostPid, knownBlock: nil, isCurrent: isCurrent) }
+        }
+    }
+
+    /// Asks Orca to show the terminal `handle`, through the CLI inside the running Orca app. A handle that no
+    /// longer exists (Orca restarted, tab closed) fails with `terminal_handle_stale` and changes nothing.
+    private nonisolated static func switchOrcaTerminal(_ handle: String) -> Bool {
+        guard let orca = NSRunningApplication.runningApplications(withBundleIdentifier: TerminalHint.orcaBundleId)
+                .first(where: { $0.activationPolicy == .regular }),
+              let cli = orca.bundleURL?.appendingPathComponent("Contents/Resources/bin/orca").path,
+              FileManager.default.isExecutableFile(atPath: cli),
+              let output = run(cli, ["terminal", "switch", "--terminal", handle, "--json"])
+        else { return false }
+        return TerminalHint.orcaSwitchSucceeded(json: output)
+    }
+
+    private nonisolated static let rexBundlePrefix = TerminalHint.rexBundlePrefix
     private nonisolated static let jumpDeadline: TimeInterval = 0.8
 
     /// Hands the terminal found on the side queue back to ``queue``. `DispatchGroup.wait` orders the write
@@ -375,7 +467,7 @@ public final class HerdFocusService {
         func get() -> Terminal? { lock.withLock { terminal } }
     }
 
-    /// The Rex tab last found for each herdr client pid, and the Rex app's client id. Checked before use
+    /// The Rex tab last found for each host pid (a herdr client or an agent), and the Rex app's client id. Checked before use
     /// (one `process` call) and dropped when wrong, so a stale entry costs one extra lookup, never a wrong
     /// tab. Jumps can overlap, hence the lock.
     private final class RexCache: @unchecked Sendable {
@@ -395,10 +487,12 @@ public final class HerdFocusService {
 
     private nonisolated static let rexCache = RexCache()
 
-    /// Shows the Rex tab whose block runs `clientPid`, so activating Rex shows that session rather than
+    /// Shows the Rex tab whose block runs `hostPid`, so activating Rex shows that session rather than
     /// whichever tab was last in front. `--autostart=false` keeps a missing server from being started.
     /// Blocking: call off the main actor.
-    private nonisolated static func showRexTab(showing clientPid: Int32) {
+    private nonisolated static func showRexTab(
+        showing hostPid: Int32, knownBlock: String?, isCurrent: @escaping @Sendable () -> Bool
+    ) {
         let rex = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(RexBlocks.cliPathInHome).path
         guard FileManager.default.isExecutableFile(atPath: rex) else { return }
         @Sendable func process(_ block: String) -> String? {
@@ -407,37 +501,51 @@ public final class HerdFocusService {
 
         // Fast path: the tab found last time, if its block still runs this client. The user may have moved
         // to another split since, so the block is focused again.
-        if let cached = rexCache.tab(for: clientPid) {
-            if process(cached.block).map({ RexBlocks.shows(pid: clientPid, processJSON: $0) }) == true {
+        if let cached = rexCache.tab(for: hostPid) {
+            if process(cached.block).map({ RexBlocks.shows(pid: hostPid, processJSON: $0) }) == true {
+                guard isCurrent() else { return }
                 _ = run(rex, ["focus", cached.block, "--autostart=false"])
-                _ = selectRexTab(cached, rex: rex)
+                _ = selectRexTab(cached, rex: rex, isCurrent: isCurrent)
                 return
             }
-            rexCache.setTab(nil, for: clientPid)
+            rexCache.setTab(nil, for: hostPid)
         }
 
         guard let list = run(rex, ["window", "ls", "--json", "--autostart=false"]) else { return }
+        // The block the environment names, if it still exists and still runs this process.
+        if let knownBlock, let match = RexBlocks.block(knownBlock, windowListJSON: list),
+           process(knownBlock).map({ RexBlocks.shows(pid: hostPid, processJSON: $0) }) == true {
+            rexCache.setTab(match, for: hostPid)
+            guard isCurrent() else { return }
+            if !match.isFocusedInWindow { _ = run(rex, ["focus", match.block, "--autostart=false"]) }
+            _ = selectRexTab(match, rex: rex, isCurrent: isCurrent)
+            return
+        }
         let blocks = RexBlocks.blocks(windowListJSON: list)
         // Ask every block at once: each call is a separate ~45 ms process.
         let matches = MatchSet()
         DispatchQueue.concurrentPerform(iterations: blocks.count) { index in
-            if process(blocks[index].block).map({ RexBlocks.shows(pid: clientPid, processJSON: $0) }) == true {
+            if process(blocks[index].block).map({ RexBlocks.shows(pid: hostPid, processJSON: $0) }) == true {
                 matches.insert(index)
             }
         }
         guard let index = matches.first() else { return }
         let match = blocks[index]
-        rexCache.setTab(match, for: clientPid)
+        rexCache.setTab(match, for: hostPid)
         // Selects the block inside its tab when the tab is split and another block holds focus.
+        guard isCurrent() else { return }
         if !match.isFocusedInWindow { _ = run(rex, ["focus", match.block, "--autostart=false"]) }
-        _ = selectRexTab(match, rex: rex)
+        _ = selectRexTab(match, rex: rex, isCurrent: isCurrent)
     }
 
     /// Asks the Rex app to show `block`'s tab. Refused while Rex's Remote Control setting is off. A cached
     /// app client id that fails is refreshed once, since it changes when Rex restarts.
-    private nonisolated static func selectRexTab(_ block: RexBlocks.Block, rex: String) -> Bool {
+    private nonisolated static func selectRexTab(
+        _ block: RexBlocks.Block, rex: String, isCurrent: @Sendable () -> Bool
+    ) -> Bool {
         guard !rexCache.isRefusing else { return false }
         for _ in 0..<2 {
+            guard isCurrent() else { return false }
             let app = rexCache.client() ?? run(rex, ["client", "ls", "--json", "--autostart=false"])
                 .flatMap { RexBlocks.appClientId(clientsJSON: $0) }
             guard let app else { return false }

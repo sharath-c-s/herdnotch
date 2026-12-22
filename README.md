@@ -20,7 +20,7 @@ When an agent finishes or starts waiting for you, a short toast drops from the n
 
 Move the pointer onto the notch and it opens. The Herd page lists every agent with its status, ordered by urgency, next to your plan usage for Claude, Codex, OpenCode Go and Antigravity. The System page holds now playing with a seek bar, your Reminders, and the keep-awake controls. Hover the battery ring for health, watts and time left. A shelf at the bottom keeps files you drag onto the notch until you drag them out again.
 
-Agents carry the name you gave the session. If you renamed a Claude session with `/rename`, HerdNotch uses that name; otherwise it uses Claude's own title, then the herdr tab name, then the folder. Click an agent to see a preview of what it does and what it asks. Command-click an agent to jump to it: HerdNotch finds the iTerm2 or Terminal tab, the tmux pane, or the IDE window that runs it, and for herdr sessions raises whichever terminal app shows the session. In Rex, turn on Remote Control (Rex Settings, General) so the jump can also switch to the right tab.
+Agents carry the name you gave the session. If you renamed a Claude session with `/rename`, HerdNotch uses that name; otherwise it uses Claude's own title, then the herdr tab name, then the folder. Click an agent to see a preview of what it does and what it asks. Command-click an agent to jump to it: HerdNotch finds the iTerm2 or Terminal tab, the tmux pane, or the IDE window that runs it, and for herdr sessions raises whichever terminal app shows the session. In Orca the jump opens the agent's own tab. In Rex, turn on Remote Control (Rex Settings, General) so the jump can also switch to the right tab.
 
 ## Approve from the notch
 

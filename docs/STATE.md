@@ -1,6 +1,6 @@
 # State
 
-Last update: 2026-12-22 (0.1.14 shipped, 0.1.15 in flight). Update this file when a release ships or a thread opens or closes.
+Last update: 2026-12-22 (0.1.15). Update this file when a release ships or a thread opens or closes.
 
 ## Shipped
 
@@ -20,12 +20,13 @@ Last update: 2026-12-22 (0.1.14 shipped, 0.1.15 in flight). Update this file whe
 | 0.1.12 | 2026-11-24 | Left Command double tap opens a compose field for a new reminder (typed times like "5pm", date-only reminders get no alarm, Enter saves and closes), triple tap opens a full-panel reminders list, both through a Karabiner relay to F18 and F17; `textEntry` lock keeps a keyboard-summoned reminders view open; roomier page tabs under a stacked clock; empty shelf shrinks to a strip; neutral battery ring when healthy. |
 | 0.1.13 | 2026-12-04 | Keyboard snooze in the triple-Command reminders list: Up/Down move a ring, Return opens 15m/30m/1h/2h/3h inline in the row, Left/Right pick, Return snoozes from now (recurring reminders get an extra alarm only). Esc is a back button everywhere (picker, search, reminders, quick-add, agent card, Health, then close), handled in `NotchPanel.sendEvent`; held Esc moves one step. |
 | 0.1.14 | 2026-12-21 | Jump (row Command-click, preview Jump, search) raises whatever terminal shows a herdr session: found from the session's herdr client process, helper apps mapped to their visible app. Rex support: the right tab through `rex do session.select` (needs Rex Remote Control on), cached per session. The notch gives up key focus after a jump so typing goes to the terminal. System page: power card removed, keep-awake beside now playing, reminders full width; the System page no longer samples CPU. |
+| 0.1.15 | 2026-12-22 | Jump shows the agent's exact tab from the environment its terminal gave it: Orca through `ORCA_TERMINAL_HANDLE` and `orca terminal switch`, Rex straight from `REX_BLOCK`. The tab id counts only when the parent chain confirms the app; otherwise the app is raised with no tab switch. Jumps carry a generation token so a slow click never lands after a newer one; local jumps share the 0.8 s deadline. Verified on device in Orca. |
 
-Test baselines at 0.1.14: `HerdNotch` 414 (sum of the per-target lines), `HerdKit` 245, `swift build` 0 warnings. The uncommitted 0.1.15 tree: `HerdKit` 256.
+Test baselines at 0.1.15: `HerdNotch` 414 (sum of the per-target lines), `HerdKit` 256, `swift build` 0 warnings.
 
 ## In flight
 
-0.1.15, uncommitted on `main` (verified on device in Orca on 2026-12-22, waiting for the user to approve commit and release): jump shows the agent's exact tab from the environment its terminal gave it (Orca through `ORCA_TERMINAL_HANDLE` and `orca terminal switch`, Rex straight from `REX_BLOCK`); the tab id counts only when the parent chain confirms the app; jumps carry a generation token; local jumps share the 0.8 s deadline. New: `HerdKit/Sources/HerdKit/TerminalHint.swift`, `DarwinProcessInspector.environment(of:)`. Reviewed by a Codex design review and a cold opus review (all must-fix items applied). README and `docs/architecture.md` changes for it are uncommitted and ship with the code.
+Nothing. `main` = `origin/main` at the 0.1.15 commit.
 
 ## Open threads
 

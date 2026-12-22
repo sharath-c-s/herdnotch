@@ -120,6 +120,46 @@ public final class DarwinProcessInspector: ProcessInspecting, @unchecked Sendabl
         return Self.parseProcArgs(Array(buffer.prefix(size)))
     }
 
+    /// The process's environment from `KERN_PROCARGS2`, read at click time only. `nil` when the kernel
+    /// refuses (another user, or a restricted process) or the process is gone; callers fall back to the
+    /// parent chain. The kernel may also return the arguments with no environment, which gives `[:]`.
+    public func environment(of pid: Int32) -> [String: String]? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&mib, UInt32(mib.count), nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, UInt32(mib.count), &buffer, &size, nil, 0) == 0 else { return nil }
+        return Self.parseProcEnvironment(Array(buffer.prefix(size)))
+    }
+
+    /// The `KEY=value` strings that follow the arguments in a `KERN_PROCARGS2` buffer, up to the first empty
+    /// string. An entry with no `=` is skipped; the first value of a repeated key wins.
+    static func parseProcEnvironment(_ bytes: [UInt8]) -> [String: String]? {
+        guard let args = parseProcArgs(bytes) else { return nil }
+        var i = 4
+        while i < bytes.count, bytes[i] != 0 { i += 1 }   // exec path
+        while i < bytes.count, bytes[i] == 0 { i += 1 }   // padding
+        var skipped = 0
+        while skipped < args.count, i < bytes.count {     // argv
+            while i < bytes.count, bytes[i] != 0 { i += 1 }
+            i += 1
+            skipped += 1
+        }
+        var environment: [String: String] = [:]
+        while i < bytes.count {
+            var j = i
+            while j < bytes.count, bytes[j] != 0 { j += 1 }
+            guard j > i else { break }
+            let entry = String(decoding: bytes[i..<j], as: UTF8.self)
+            if let equals = entry.firstIndex(of: "="), equals != entry.startIndex {
+                let key = String(entry[..<equals])
+                if environment[key] == nil { environment[key] = String(entry[entry.index(after: equals)...]) }
+            }
+            i = j + 1
+        }
+        return environment
+    }
+
     /// Parses a `KERN_PROCARGS2` buffer: int32 argc, exec path, NUL padding, then argc NUL-terminated args.
     static func parseProcArgs(_ bytes: [UInt8]) -> [String]? {
         guard bytes.count > 4 else { return nil }

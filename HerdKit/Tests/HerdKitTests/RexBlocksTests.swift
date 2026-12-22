@@ -27,8 +27,21 @@ import Testing
         let json = #"{"last_exit":null,"child":{"pid":1062,"name":"login"},"foreground":{"pid":54313,"name":"herdr"},"ancestors":[{"pid":1068}]}"#
         #expect(RexBlocks.shows(pid: 54313, processJSON: json))
         #expect(RexBlocks.shows(pid: 1062, processJSON: json))
-        #expect(!RexBlocks.shows(pid: 1068, processJSON: json))
+        #expect(RexBlocks.shows(pid: 1068, processJSON: json))
+        #expect(!RexBlocks.shows(pid: 7, processJSON: json))
         #expect(!RexBlocks.shows(pid: 54313, processJSON: "not json"))
+    }
+
+    @Test func ancestorOfTheForegroundCounts() {
+        let json = #"{"child":{"pid":10},"foreground":{"pid":30},"ancestors":[{"pid":20},{"pid":10}]}"#
+        #expect(RexBlocks.shows(pid: 20, processJSON: json))
+        #expect(!RexBlocks.shows(pid: 99, processJSON: json))
+    }
+
+    @Test func blockLookupByIdInTheWindowList() {
+        let json = #"{"session_id":"session:s","windows":[{"window_id":"window:1","focused_block_id":"block:b","layers":[{"blocks":[{"block_id":"block:a"},{"block_id":"block:b"}]}]}]}"#
+        #expect(RexBlocks.block("block:b", windowListJSON: json)?.window == "window:1")
+        #expect(RexBlocks.block("block:zz", windowListJSON: json) == nil)
     }
 
     @Test func appClientIsTheOneWithAppKind() {
